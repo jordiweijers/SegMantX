@@ -265,7 +265,7 @@ def chain_self_sequence_alignment(input_file=None, max_gap=5000, scaled_gap=1, s
     if is_query_circular:   
         alignment_coordinate_data = filter_multimer_hits(alignment_coordinate_data, seq_len)
     # Remove diagonal hits (i.e., q.start == s.start and q.end == s.end) - these are hits resulting from performing BLAST on a sequence to itself
-    alignment_coordinate_data = alignment_coordinate_data[(alignment_coordinate_data.iloc[:, 0] != alignment_coordinate_data.iloc[:, 2]) & 
+    alignment_coordinate_data = alignment_coordinate_data[(alignment_coordinate_data.iloc[:, 0] != alignment_coordinate_data.iloc[:, 2]) |
                                       (alignment_coordinate_data.iloc[:, 1] != alignment_coordinate_data.iloc[:, 3])]
     try:
         alignment_coordinate_data.columns = ['q.start', 'q.end', 's.start', 's.end', 'identity']
@@ -273,8 +273,9 @@ def chain_self_sequence_alignment(input_file=None, max_gap=5000, scaled_gap=1, s
         return print("ERROR: The input data is not in the correct format (i.e., it should be a tab-delimited file containing five columns: q.start, q.end, s.start, s.end, perc. identity or BLAST output format7). Please the --blast_outfmt7 flag or ensure the correct input data format.")
     # If no hits except diagonal, return a message
     if alignment_coordinate_data.empty:
-        empty_df = pd.DataFrame()
-        empty_df.to_csv(output_file, sep='\t', index=None)
+        if output_file != '':
+            empty_df = pd.DataFrame()
+            empty_df.to_csv(output_file, sep='\t', index=None)
         return "No local alignment hits! Please inspect if the input data is appropiate for chaining."
     # Filter hits based on length 
     if not min_len == 0:
@@ -282,8 +283,9 @@ def chain_self_sequence_alignment(input_file=None, max_gap=5000, scaled_gap=1, s
                                           (abs(alignment_coordinate_data['s.start'] - alignment_coordinate_data['s.end']) > min_len)]
     # Return if there is only one or no hit
     if len(alignment_coordinate_data) <= 1:
-        empty_df = pd.DataFrame()
-        empty_df.to_csv(output_file, sep='\t', index=None)
+        if output_file != '':
+            empty_df = pd.DataFrame()
+            empty_df.to_csv(output_file, sep='\t', index=None)
         return "No local alignment hits! Please inspect if the input data is appropiate for chaining."
     # Remove duplicate hits
     alignment_coordinate_data = remove_duplicate_hits(alignment_coordinate_data)
@@ -293,8 +295,9 @@ def chain_self_sequence_alignment(input_file=None, max_gap=5000, scaled_gap=1, s
     alignment_coordinate_data = add_strand_and_sort_alignment_coordinates(alignment_coordinate_data)
     # Return if there is one or fewer rows
     if len(alignment_coordinate_data) <= 1:
-        empty_df = pd.DataFrame()
-        empty_df.to_csv(output_file, sep='\t', index=None)
+        if output_file != '':
+            empty_df = pd.DataFrame()
+            empty_df.to_csv(output_file, sep='\t', index=None)
         return alignment_coordinate_data
     # Add indices and order by query
     distinct_alignment_coordinate_data_with_indices = add_indices_and_order_by_query(alignment_coordinate_data, output_file)
@@ -302,8 +305,9 @@ def chain_self_sequence_alignment(input_file=None, max_gap=5000, scaled_gap=1, s
     identity_index_table = create_identity_index_table(distinct_alignment_coordinate_data_with_indices, alignment_coordinate_data_with_identity)
     # Return a message if fewer than two local alignments are found
     if len(distinct_alignment_coordinate_data_with_indices) < 2:
-        empty_df = pd.DataFrame()
-        empty_df.to_csv(output_file, sep='\t', index=None)
+        if output_file != '':
+            empty_df = pd.DataFrame()
+            empty_df.to_csv(output_file, sep='\t', index=None)
         result = "No chains have been found!"
     else:
         result = identity_index_table
