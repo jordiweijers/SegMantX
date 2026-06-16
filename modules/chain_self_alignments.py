@@ -209,7 +209,7 @@ def chain_hits(indexed_input_df, seq_len=None):
     if not seq_len == None:
         chained_hits = update_circular_sequence_coordinates_towards_linearity(chained_hits, seq_len)
 
-    chained_hits = add_query_and_subject_length(chained_hits)
+    chained_hits = add_query_and_subject_length(chained_hits, seq_len, seq_len)
 
     condition1 = (chained_hits['q.start'] == chained_hits['s.start']) & (chained_hits['q.end'] == chained_hits['s.end'])
     condition2 = (chained_hits['q.start'] == chained_hits['s.end']) & (chained_hits['q.end'] == chained_hits['s.start'])

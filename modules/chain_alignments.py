@@ -146,7 +146,7 @@ def chain_hits(indexed_input_df, seq_len_query=None, seq_len_subject=None):
         chained_hits = update_circular_sequence_coordinates_towards_linearity(chained_hits, 0, seq_len_subject)
     elif not seq_len_query == None and not seq_len_subject == 0:
         chained_hits = update_circular_sequence_coordinates_towards_linearity(chained_hits, seq_len_query, 0)
-    chained_hits = add_query_and_subject_length(chained_hits)
+    chained_hits = add_query_and_subject_length(chained_hits, seq_len_query, seq_len_subject)
     chained_hits = remove_redundant_hits(chained_hits, seq_len_query, seq_len_subject)
     return chained_hits
 

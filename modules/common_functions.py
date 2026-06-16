@@ -295,10 +295,23 @@ def chain_alignment_hits(local_alignments_df, label_column='label'):
     chained_df = local_alignments_df.groupby(label_column).apply(chain_hits_helper_function).reset_index(drop=True)
     return chained_df
 
-def add_query_and_subject_length(chained_hits):
+def add_query_and_subject_length(chained_hits, seq_len_query=None, seq_len_subject=None):
     '''
-    Adds query and subject length to coordinate data
+    Adds query and subject length to coordinate data. For chains labeled 'circular'
+    (wrapping around the origin), the length spans through the origin: (L - big) + small,
+    rather than the direct distance between the folded coordinates.
     '''
-    chained_hits['q_length'] = abs(chained_hits['q.start'] - chained_hits['q.end'])
-    chained_hits['s_length'] = abs(chained_hits['s.start'] - chained_hits['s.end'])
+    q_big = np.maximum(chained_hits['q.start'], chained_hits['q.end'])
+    q_small = np.minimum(chained_hits['q.start'], chained_hits['q.end'])
+    q_length = q_big - q_small
+    if seq_len_query is not None:
+        q_length = np.where(chained_hits['chain_topology_query'] == 'circular', (seq_len_query - q_big) + q_small, q_length)
+    chained_hits['q_length'] = q_length
+
+    s_big = np.maximum(chained_hits['s.start'], chained_hits['s.end'])
+    s_small = np.minimum(chained_hits['s.start'], chained_hits['s.end'])
+    s_length = s_big - s_small
+    if seq_len_subject is not None:
+        s_length = np.where(chained_hits['chain_topology_subject'] == 'circular', (seq_len_subject - s_big) + s_small, s_length)
+    chained_hits['s_length'] = s_length
     return chained_hits
