@@ -73,9 +73,10 @@ def add_indices_and_order_by_query(alignment_coordinate_data, output):
     alignment_coordinate_data_distinct_hits = alignment_coordinate_data.iloc[:, :6].copy()
     alignment_coordinate_data_distinct_hits = alignment_coordinate_data_distinct_hits.sort_values(by=alignment_coordinate_data_distinct_hits.columns[0])
     alignment_coordinate_data_distinct_hits['indices'] = range(1, len(alignment_coordinate_data_distinct_hits) + 1)
-    save_file = alignment_coordinate_data_distinct_hits[["indices","q.start","q.end","s.start","s.end","q.strand","s.strand"]]
-    save_file.columns = ['alignment_hits_indices'] + list(save_file.columns[1:])
-    save_file.to_csv('{0}.indices'.format(output), sep='\t',index=None)
+    if output != '':
+        save_file = alignment_coordinate_data_distinct_hits[["indices","q.start","q.end","s.start","s.end","q.strand","s.strand"]]
+        save_file.columns = ['alignment_hits_indices'] + list(save_file.columns[1:])
+        save_file.to_csv('{0}.indices'.format(output), sep='\t',index=None)
     return alignment_coordinate_data_distinct_hits
 
 def create_identity_index_table(alignment_coordinates_4_col_distinct, alignment_coordinates_identity):

@@ -111,11 +111,9 @@ def update_circular_sequence_coordinates_towards_linearity(chained_hits, seq_len
     for chaining hits on a sequence characterized by a circular sequence topology.
     '''
     columns_to_update = chained_hits.iloc[:, 1:5]
-    filtered_chained_hits = chained_hits[(columns_to_update > seq_len).any(axis=1)]
-    columns_to_update = filtered_chained_hits.iloc[:, 1:5]
     updated_columns = columns_to_update.where(columns_to_update <= seq_len, columns_to_update - seq_len)
-    filtered_chained_hits.iloc[:, 1:5] = updated_columns
-    return filtered_chained_hits
+    chained_hits.iloc[:, 1:5] = updated_columns
+    return chained_hits
 
 def remove_redundant_hits(chained_hits, seq_len_query=None, seq_len_subject=None):
     '''
@@ -207,11 +205,12 @@ def chain_hits(indexed_input_df, seq_len=None):
     '''
     chained_hits = chain_alignment_hits(indexed_input_df)
     chained_hits = label_topology_type_of_chain(chained_hits, seq_len)
-    chained_hits = add_query_and_subject_length(chained_hits)
-    
+
     if not seq_len == None:
         chained_hits = update_circular_sequence_coordinates_towards_linearity(chained_hits, seq_len)
-    
+
+    chained_hits = add_query_and_subject_length(chained_hits)
+
     condition1 = (chained_hits['q.start'] == chained_hits['s.start']) & (chained_hits['q.end'] == chained_hits['s.end'])
     condition2 = (chained_hits['q.start'] == chained_hits['s.end']) & (chained_hits['q.end'] == chained_hits['s.start'])
     chained_hits = chained_hits[~(condition1 | condition2)]
@@ -225,7 +224,7 @@ def chain_hits(indexed_input_df, seq_len=None):
     return chained_hits
 
 
-def chain_self_sequence_alignment(input_file=None, max_gap=5000, scaled_gap=1, seq_len=None, is_query_circular=False, output_file='chaining_output.tsv', min_len=0, fasta_file='', blast_outfmt7=False):
+def chain_self_sequence_alignment(input_file=None, max_gap=5000, scaled_gap=1, seq_len=None, is_query_circular=False, output_file='chaining_output.tsv', min_len=0, fasta_file='', blast_outfmt7=False, return_index_map=False):
     '''
     Function combining all steps for the chaining process towards duplication detection.
     '''
@@ -367,7 +366,11 @@ def chain_self_sequence_alignment(input_file=None, max_gap=5000, scaled_gap=1, s
             empty_df.to_csv(output_file, sep='\t', index=None)
         else:
             chained_hits.to_csv(output_file, sep='\t', index=None)
-    
+
+    if return_index_map:
+        index_map = distinct_alignment_coordinate_data_with_indices[['indices', 'q.start', 'q.end', 's.start', 's.end', 'q.strand', 's.strand']].copy()
+        index_map = index_map.rename(columns={'indices': 'alignment_hit_index'})
+        return chained_hits, index_map
     return chained_hits
 
 def main():
