@@ -61,20 +61,23 @@ def label_topology_type_of_chain(chained_hits, seq_len_query=None, seq_len_subje
     '''
     Labeling the topology type of chains: linear / circular
     '''
-    if seq_len_query==None or seq_len_subject==None:
+    if seq_len_query is None:
         chained_hits['chain_topology_query'] = 'linear'
-        chained_hits['chain_topology_subject'] = 'linear'
-        return chained_hits
     else:
         chained_hits['chain_topology_query'] = chained_hits.apply(
             lambda row: 'circular' if (row['q.start'] > seq_len_query and row['q.end'] <= seq_len_query) or (row['q.start'] <= seq_len_query and row['q.end'] > seq_len_query) else 'linear',
             axis=1
         )
+
+    if seq_len_subject is None:
+        chained_hits['chain_topology_subject'] = 'linear'
+    else:
         chained_hits['chain_topology_subject'] = chained_hits.apply(
             lambda row: 'circular' if (row['s.start'] > seq_len_subject and row['s.end'] <= seq_len_subject) or (row['s.start'] <= seq_len_subject and row['s.end'] > seq_len_subject) else 'linear',
             axis=1
         )
-        return chained_hits
+
+    return chained_hits
 
 def update_circular_sequence_coordinates_towards_linearity(chained_hits, seq_len_query, seq_len_subject):
     '''
@@ -144,7 +147,7 @@ def chain_hits(indexed_input_df, seq_len_query=None, seq_len_subject=None):
         chained_hits = update_circular_sequence_coordinates_towards_linearity(chained_hits, seq_len_query, seq_len_subject)
     elif seq_len_query == None and not seq_len_subject == None:
         chained_hits = update_circular_sequence_coordinates_towards_linearity(chained_hits, 0, seq_len_subject)
-    elif not seq_len_query == None and not seq_len_subject == 0:
+    elif not seq_len_query == None and seq_len_subject == None:
         chained_hits = update_circular_sequence_coordinates_towards_linearity(chained_hits, seq_len_query, 0)
     chained_hits = add_query_and_subject_length(chained_hits, seq_len_query, seq_len_subject)
     chained_hits = remove_redundant_hits(chained_hits, seq_len_query, seq_len_subject)
