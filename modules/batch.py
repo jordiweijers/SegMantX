@@ -128,9 +128,11 @@ def build_makeblastndb_command(subject_fasta: str, db_dir: str) -> Tuple[List[st
 def build_blastn_command(query_fasta: str, db_prefix: str, output_file: str, params: Dict[str, Any]) -> List[str]:
     '''
     Builds the blastn command for the combined query FASTA against the subject database.
-    params keys: evalue, word_size, min_identity_percentage, num_threads.
+    params keys: evalue, word_size, min_identity_percentage, num_threads, max_target_seqs.
     Always uses outfmt 7 so qseqid and sseqid are present in every output row.
     Also sets -dust no and -soft_masking F (consistent with existing generate_alignments.py).
+    max_target_seqs must exceed the number of sequences in the subject database, otherwise
+    BLAST silently truncates hits to its default of 500 target sequences per query.
     Args:
         query_fasta (str): Path to the combined query FASTA file.
         db_prefix (str): The database prefix path to pass to blastn.
@@ -147,6 +149,7 @@ def build_blastn_command(query_fasta: str, db_prefix: str, output_file: str, par
         "-word_size", str(params["word_size"]),
         "-perc_identity", str(params["min_identity_percentage"]),
         "-num_threads", str(params["num_threads"]),
+        "-max_target_seqs", str(params["max_target_seqs"]),
         "-dust", "no",
         "-soft_masking", "F"
     ]
@@ -654,6 +657,7 @@ def run_batch(
     if not existing['blast']:
         print(f"Step 2/3: Running BLAST ...")
         start = time.time()
+        blast_params["max_target_seqs"] = len(subject_metadata) + 100 # Add a buffer to ensure all hits are captured and not truncated by BLAST's default limit of 500.
         run_blast(os.path.join(output_dir, "combined_queries.fasta"), os.path.join(output_dir, "combined_subjects.fasta"), output_dir, blast_params)
         print(f"  Done [{round(time.time() - start, 2)}s]")
         existing['chaining'] = False
