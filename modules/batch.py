@@ -271,6 +271,13 @@ def chain_pair(
     result, index_map = out if isinstance(out, tuple) else (out, None)
     if not isinstance(result, pd.DataFrame) or result.empty or 'ID' not in result.columns:
         return None, None
+    degenerate = (
+        ((result['s.start'] == result['s.end']) & (result['chain_topology_subject'] == 'circular')) |
+        ((result['q.start'] == result['q.end']) & (result['chain_topology_query'] == 'circular'))
+    )
+    result = pd.DataFrame(result.loc[~degenerate]).reset_index(drop=True)
+    if result.empty:
+        return None, None
     result.insert(0, 'query_id', qseqid)
     result.insert(1, 'subject_id', sseqid)
     if index_map is not None:
