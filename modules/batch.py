@@ -19,6 +19,8 @@ from modules.utils import run_command
 ## 1. Input parsing ##
 ######################
 
+MAX_BATCH_SEQUENCES = 50
+
 def parse_sequence_list(tsv_path: str) -> List[Tuple[str, str]]:
     '''
     Reads a two-column TSV (fasta_path, linear|circular).
@@ -622,7 +624,8 @@ def run_batch(
         blast_params: Dict[str, Any],
         chaining_params: Dict[str, Any],
         force: bool = False,
-        keep_intermediates: bool = False
+        keep_intermediates: bool = False,
+        dev_allow_large_batch: bool = False
         ) -> None:
     '''
     Top-level function that wires all steps together:
@@ -633,9 +636,22 @@ def run_batch(
       5. run_chaining_parallel → chaining_output.tsv (written incrementally)
     Unless keep_intermediates is True, removes combined_queries.fasta,
     combined_subjects.fasta, blast_output.tsv, and blastdb/ on successful completion.
+    Args:
+        dev_allow_large_batch (bool): If True, bypasses the MAX_BATCH_SEQUENCES cap (Default: False).
+    Raises:
+        ValueError: If the query or subject list contains more than MAX_BATCH_SEQUENCES sequences
+            and dev_allow_large_batch is False.
     '''
     query_metadata = build_sequence_metadata(parse_sequence_list(query_list_path))
     subject_metadata = build_sequence_metadata(parse_sequence_list(subject_list_path))
+
+    if not dev_allow_large_batch:
+        if len(query_metadata) > MAX_BATCH_SEQUENCES:
+            raise ValueError(f"Batch mode supports at most {MAX_BATCH_SEQUENCES} query sequences, got {len(query_metadata)}.")
+        if len(subject_metadata) > MAX_BATCH_SEQUENCES:
+            raise ValueError(f"Batch mode supports at most {MAX_BATCH_SEQUENCES} subject sequences, got {len(subject_metadata)}.")
+    elif len(query_metadata) > MAX_BATCH_SEQUENCES or len(subject_metadata) > MAX_BATCH_SEQUENCES:
+        print(f"  WARNING: sequence cap bypassed ({len(query_metadata)} query, {len(subject_metadata)} subject) — this module is not fully tested at this scale.")
 
     if force:
         os.makedirs(output_dir, exist_ok=True)
@@ -703,7 +719,7 @@ def run_batch(
 
 def main():
     parser = argparse.ArgumentParser(
-        description="Runs the full SegMantX pipeline for multiple query and subject sequences (all-vs-all)."
+        description=f"Runs the full SegMantX pipeline for multiple query and subject sequences (all-vs-all). WARNING: batch mode is still under development and not fully tested — use with caution."
     )
 
     parser.add_argument("module", type=str, help="Name of the module being executed.")
@@ -731,10 +747,14 @@ def main():
                         help="Recompute all steps, ignoring any existing output files (Default: False).")
     parser.add_argument("--keep-intermediates", action="store_true", default=False,
                         help="Keep intermediate files (combined FASTAs, blast_output.tsv, blastdb/) after completion (Default: False).")
+    parser.add_argument("--dev", action="store_true", default=False,
+                        help=argparse.SUPPRESS)
 
     args = parser.parse_args()
 
     print("Starting SegMantX batch mode ...")
+    print("WARNING: batch mode is still under development and not fully tested — use with caution.")
+    print(f"WARNING: batch mode supports at most {MAX_BATCH_SEQUENCES} query and {MAX_BATCH_SEQUENCES} subject sequences per run.")
     print(f"\nModule {args.module} will use the following parameters:")
     print(f"  Query list:                    {args.query_list}")
     print(f"  Subject list:                  {args.subject_list}")
@@ -772,6 +792,7 @@ def main():
         chaining_params=chaining_params,
         force=args.force,
         keep_intermediates=args.keep_intermediates,
+        dev_allow_large_batch=args.dev,
     )
     print(f"\nTotal runtime: {round(time.time() - total_start, 2)}s")
     print("SegMantX batch mode finished successfully.")
