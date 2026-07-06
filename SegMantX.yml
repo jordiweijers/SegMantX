@@ -1,14 +1,13 @@
-name: SegMantX
+name: SegMantX_dev
 channels:
   - conda-forge
-  - anaconda
   - bioconda
   - defaults
 dependencies:
-  - anaconda::pandas
-  - anaconda::scipy
+  - pandas
+  - scipy
   - biopython
-  - plotly::plotly
-  - conda-forge::streamlit
+  - plotly
+  - streamlit
   - blast
-prefix: SegMantX
+  
