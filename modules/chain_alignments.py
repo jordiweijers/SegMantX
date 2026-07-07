@@ -61,44 +61,42 @@ def label_topology_type_of_chain(chained_hits, seq_len_query=None, seq_len_subje
     '''
     Labeling the topology type of chains: linear / circular
     '''
-    if seq_len_query==None or seq_len_subject==None:
+    if seq_len_query is None:
         chained_hits['chain_topology_query'] = 'linear'
-        chained_hits['chain_topology_subject'] = 'linear'
-        return chained_hits
     else:
         chained_hits['chain_topology_query'] = chained_hits.apply(
             lambda row: 'circular' if (row['q.start'] > seq_len_query and row['q.end'] <= seq_len_query) or (row['q.start'] <= seq_len_query and row['q.end'] > seq_len_query) else 'linear',
             axis=1
         )
+
+    if seq_len_subject is None:
+        chained_hits['chain_topology_subject'] = 'linear'
+    else:
         chained_hits['chain_topology_subject'] = chained_hits.apply(
             lambda row: 'circular' if (row['s.start'] > seq_len_subject and row['s.end'] <= seq_len_subject) or (row['s.start'] <= seq_len_subject and row['s.end'] > seq_len_subject) else 'linear',
             axis=1
         )
-        return chained_hits
+
+    return chained_hits
 
 def update_circular_sequence_coordinates_towards_linearity(chained_hits, seq_len_query, seq_len_subject):
     '''
     Updates coordinates that are exceeding the sequence length. These coordinates have been artifically created 
     for chaining hits on a sequence characterized by a circular sequence topology.
     '''
-    columns_to_update_query = chained_hits.iloc[:, 1:3]    
-    filtered_chained_hits_query = chained_hits[(columns_to_update_query > seq_len_query).any(axis=1)]
-    columns_to_update_query = filtered_chained_hits_query.iloc[:, 1:3]
+    columns_to_update_query = chained_hits.iloc[:, 1:3]
     updated_columns_query = columns_to_update_query.where(columns_to_update_query <= seq_len_query, columns_to_update_query - seq_len_query)
-    filtered_chained_hits_query.iloc[:, 1:3] = updated_columns_query
-    
-    columns_to_update_subject = filtered_chained_hits_query.iloc[:, 3:5]
-    filtered_chained_hits_subject = filtered_chained_hits_query[(columns_to_update_subject > seq_len_subject).any(axis=1)]
-    columns_to_update_subject = filtered_chained_hits_subject.iloc[:, 3:5]
+    chained_hits.iloc[:, 1:3] = updated_columns_query
+
+    columns_to_update_subject = chained_hits.iloc[:, 3:5]
     updated_columns_subject = columns_to_update_subject.where(columns_to_update_subject <= seq_len_subject, columns_to_update_subject - seq_len_subject)
-    filtered_chained_hits_subject.iloc[:, 3:5] = updated_columns_subject
-    return filtered_chained_hits_subject
+    chained_hits.iloc[:, 3:5] = updated_columns_subject
+    return chained_hits
 
 def remove_redundant_hits(chained_hits, seq_len_query=None, seq_len_subject=None):
     '''
     Takes the resulting hits and removes smaller hits that are fully covered by larger hits for avoiding redundancy.
     '''
-    seq_len_subject = seq_len_query
     chained_hits_sorted = chained_hits.sort_values(by='q_length', ascending=False).reset_index(drop=True)
     q_starts = chained_hits_sorted['q.start'].to_numpy()
     q_ends = chained_hits_sorted['q.end'].to_numpy()
@@ -143,20 +141,20 @@ def chain_hits(indexed_input_df, seq_len_query=None, seq_len_subject=None):
     '''
     Function that combines the merging process of hits into chains after receiving the components data.
     '''
-    chained_hits = chain_alignment_hits(indexed_input_df) 
+    chained_hits = chain_alignment_hits(indexed_input_df)
     chained_hits = label_topology_type_of_chain(chained_hits, seq_len_query, seq_len_subject)
-    chained_hits = add_query_and_subject_length(chained_hits)
     if not seq_len_query == None and not seq_len_subject == None:
         chained_hits = update_circular_sequence_coordinates_towards_linearity(chained_hits, seq_len_query, seq_len_subject)
     elif seq_len_query == None and not seq_len_subject == None:
         chained_hits = update_circular_sequence_coordinates_towards_linearity(chained_hits, 0, seq_len_subject)
-    elif not seq_len_query == None and not seq_len_subject == 0:
+    elif not seq_len_query == None and seq_len_subject == None:
         chained_hits = update_circular_sequence_coordinates_towards_linearity(chained_hits, seq_len_query, 0)
+    chained_hits = add_query_and_subject_length(chained_hits, seq_len_query, seq_len_subject)
     chained_hits = remove_redundant_hits(chained_hits, seq_len_query, seq_len_subject)
     return chained_hits
 
 
-def chain_sequence_alignment(input_file, max_gap=5000, scaled_gap=1, seq_len_query=None, seq_len_subject=None, is_query_circular=False, is_subject_circular=False, min_len=200, output_file='chaining_output.tsv', blast_outfmt7=False, fasta_file_query='', fasta_file_subject=''):
+def chain_sequence_alignment(input_file, max_gap=5000, scaled_gap=1, seq_len_query=None, seq_len_subject=None, is_query_circular=False, is_subject_circular=False, min_len=200, output_file='chaining_output.tsv', blast_outfmt7=False, fasta_file_query='', fasta_file_subject='', return_index_map=False):
     '''
     Function combining all steps for the chaining process towards sequence comparison.
     '''
@@ -220,8 +218,9 @@ def chain_sequence_alignment(input_file, max_gap=5000, scaled_gap=1, seq_len_que
     identity_index_table = create_identity_index_table(distinct_alignment_coordinate_data_with_indices, alignment_coordinate_data_with_identity)
     # Return a message if fewer than two local alignments are found
     if len(distinct_alignment_coordinate_data_with_indices) < 2:
-        empty_df = pd.DataFrame()
-        empty_df.to_csv(output_file, sep='\t', index=None)
+        if output_file != '':
+            empty_df = pd.DataFrame()
+            empty_df.to_csv(output_file, sep='\t', index=None)
         result = "No chains have been found!"
     else:
         result = identity_index_table
@@ -275,7 +274,11 @@ def chain_sequence_alignment(input_file, max_gap=5000, scaled_gap=1, seq_len_que
     chained_hits = chained_hits[['ID'] + [col for col in chained_hits.columns if col != 'ID']]
     if not output_file == '':
         chained_hits.to_csv(output_file, sep='\t', index=None)
-        
+
+    if return_index_map:
+        index_map = distinct_alignment_coordinate_data_with_indices[['indices', 'q.start', 'q.end', 's.start', 's.end', 'q.strand', 's.strand']].copy()
+        index_map = index_map.rename(columns={'indices': 'alignment_hit_index'})
+        return chained_hits, index_map
     return chained_hits
 
 
