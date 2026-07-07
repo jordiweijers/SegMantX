@@ -6,7 +6,7 @@ SegMantX.py: A tool to chain local alignment hits.
 Installation: Please follow the guideline on our github page.
  """
 __author__ = "Dustin M. Hanke, Tal Dagan"
-__version__ = "1.2.1"
+__version__ = "v1.2.1"
 __maintainer__ = "Dustin M. Hanke"
 __email__ = "dhanke@ifam.uni-kiel.de"
 
