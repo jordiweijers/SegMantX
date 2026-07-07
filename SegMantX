@@ -6,7 +6,7 @@ SegMantX.py: A tool to chain local alignment hits.
 Installation: Please follow the guideline on our github page.
  """
 __author__ = "Dustin M. Hanke, Tal Dagan"
-__version__ = "1.2.0"
+__version__ = "1.3.0"
 __maintainer__ = "Dustin M. Hanke"
 __email__ = "dhanke@ifam.uni-kiel.de"
 
@@ -101,7 +101,7 @@ Modules:
         elif module == "citation":
             print("Dustin Martin Hanke, Tal Dagan")
             print("SegMantX: a novel tool for detecting DNA duplications uncovers prevalent duplications in plasmids")
-            print("bioRxiv 2025.03.14.643293; doi: https://doi.org/10.1101/2025.03.14.643293")
+            print("Molecular Biology and Evolution; doi: https://doi.org/10.1093/molbev/msaf242")
             print("GitHub repository: https://github.com/DMH-biodatasci/SegMantX")
             print_citation = False
 
@@ -120,7 +120,7 @@ Modules:
         print("Please cite:")
         print("Dustin Martin Hanke, Tal Dagan")
         print("SegMantX: a novel tool for detecting DNA duplications uncovers prevalent duplications in plasmids")
-        print("bioRxiv 2025.03.14.643293; doi: https://doi.org/10.1101/2025.03.14.643293")
+        print("Molecular Biology and Evolution; doi: https://doi.org/10.1093/molbev/msaf242")
 
 
 if __name__ == "__main__":
