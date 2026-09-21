@@ -128,13 +128,57 @@ def sum_of_lengths_computation(local_alignment_hit_coordinates):
     pairwise_sums_of_local_alignment_hit_lengths_array = pairwise_sum_of_local_alignment_hit_lengths(hit_length_array)
     return np.maximum(pairwise_sums_of_local_alignment_hit_lengths_array, pairwise_sums_of_local_alignment_hit_lengths_array.T)
 
+def gap_computation(coordinates, max_gap):
+    '''
+    Takes the alignment coordinates to calculate a matrix containing pairwise gaps between hits.
+    '''
+    second_elements = np.array([max(x) for x in coordinates])
+    first_elements = np.array([min(x) for x in coordinates])
+    second_elements_matrix = second_elements[:, np.newaxis]
+    first_elements_matrix = first_elements[np.newaxis, :]
+    diff_matrix = first_elements_matrix - second_elements_matrix
+    np.fill_diagonal(diff_matrix, 0)
+    transposed_diff_matrix = diff_matrix.T
+    diff_matrix_copy = diff_matrix.copy()
+    abs_transposed_diff_matrix = np.abs(transposed_diff_matrix)
+    abs_diff_matrix_copy = np.abs(diff_matrix_copy)
+    # Smaller absolute difference is the real gap, so the clamp below hits only true overlaps.
+    min_gap_matrix = np.where(abs_transposed_diff_matrix < abs_diff_matrix_copy, transposed_diff_matrix, diff_matrix_copy)
+    min_gap_matrix[(min_gap_matrix < 0) & (min_gap_matrix > -max_gap)] = 1
+    return np.ma.masked_greater(min_gap_matrix, max_gap)
+
 def masked_array_to_adjacency_matrix(matrix):
     '''
     Convert a matrix into an adjacency matrix
     '''
     matrix = matrix.filled(0)
-    adjacency_matrix = np.where(matrix > 0, 1, 0) #Values (scaled gaps) above 1 will returned as 1 
+    adjacency_matrix = np.where(matrix > 0, 1, 0) #Values (scaled gaps) above 1 will returned as 1
     return adjacency_matrix
+
+def scaled_gap_matrix(coordinates, max_gap, scaled_gap):
+    '''
+    Constructs the gap and hit length matrices to calculate the scaled gap matrix.
+    '''
+    gap_matrix = gap_computation(coordinates, max_gap)
+    sum_of_lengths_matrix = sum_of_lengths_computation(coordinates)
+    with np.errstate(divide='ignore', invalid='ignore'):
+        scaled_gap_matrix = sum_of_lengths_matrix / gap_matrix
+        scaled_gap_matrix = np.ma.masked_less(scaled_gap_matrix, scaled_gap)
+        scaled_gap_matrix = np.maximum(scaled_gap_matrix.filled(0), scaled_gap_matrix.filled(0).T)
+        scaled_gap_matrix[scaled_gap_matrix == 0] = -1
+        return np.ma.masked_less(scaled_gap_matrix, 0)
+
+def create_adjacency_matrix(query_coordinates, subject_coordinates, max_gap, scaled_gap):
+    '''
+    Takes the query and subject alignment coordinates to calculate separate scaled gap matrices.
+    The matrices are converted into an adjacency matrix.
+    '''
+    scaled_gap_matrix_query = scaled_gap_matrix(query_coordinates, max_gap, scaled_gap)
+    scaled_gap_matrix_subject = scaled_gap_matrix(subject_coordinates, max_gap, scaled_gap)
+    query_subject_mean_hit_length_to_gap_matrix = (scaled_gap_matrix_query + scaled_gap_matrix_subject) / 2
+    query_subject_mean_hit_length_to_gap_matrix = np.ma.masked_less(query_subject_mean_hit_length_to_gap_matrix, scaled_gap)
+    adjacency_matrix =  masked_array_to_adjacency_matrix(query_subject_mean_hit_length_to_gap_matrix)
+    return(adjacency_matrix)
 
 ##############################################################
 ## Functions to extract components from an adjacency matrix ##
@@ -315,3 +359,91 @@ def add_query_and_subject_length(chained_hits, seq_len_query=None, seq_len_subje
         s_length = np.where(chained_hits['chain_topology_subject'] == 'circular', (seq_len_subject - s_big) + s_small, s_length)
     chained_hits['s_length'] = s_length
     return chained_hits
+
+def label_topology_type_of_chain(chained_hits, seq_len_query=None, seq_len_subject=None):
+    '''
+    Labeling the topology type of chains: linear / circular
+    '''
+    if seq_len_query is None:
+        chained_hits['chain_topology_query'] = 'linear'
+    else:
+        chained_hits['chain_topology_query'] = chained_hits.apply(
+            lambda row: 'circular' if (row['q.start'] > seq_len_query and row['q.end'] <= seq_len_query) or (row['q.start'] <= seq_len_query and row['q.end'] > seq_len_query) else 'linear',
+            axis=1
+        )
+
+    if seq_len_subject is None:
+        chained_hits['chain_topology_subject'] = 'linear'
+    else:
+        chained_hits['chain_topology_subject'] = chained_hits.apply(
+            lambda row: 'circular' if (row['s.start'] > seq_len_subject and row['s.end'] <= seq_len_subject) or (row['s.start'] <= seq_len_subject and row['s.end'] > seq_len_subject) else 'linear',
+            axis=1
+        )
+
+    return chained_hits
+
+def update_circular_sequence_coordinates_towards_linearity(chained_hits, seq_len_query, seq_len_subject):
+    '''
+    Updates coordinates that are exceeding the sequence length. These coordinates have been artifically created
+    for chaining hits on a sequence characterized by a circular sequence topology.
+    '''
+    columns_to_update_query = chained_hits.iloc[:, 1:3]
+    updated_columns_query = columns_to_update_query.where(columns_to_update_query <= seq_len_query, columns_to_update_query - seq_len_query)
+    chained_hits.iloc[:, 1:3] = updated_columns_query
+
+    columns_to_update_subject = chained_hits.iloc[:, 3:5]
+    updated_columns_subject = columns_to_update_subject.where(columns_to_update_subject <= seq_len_subject, columns_to_update_subject - seq_len_subject)
+    chained_hits.iloc[:, 3:5] = updated_columns_subject
+    return chained_hits
+
+def remove_redundant_hits(chained_hits, seq_len_query=None, seq_len_subject=None):
+    '''
+    Takes the resulting chains and removes smaller chains that are fully covered by larger chains for avoiding redundancy.
+    '''
+    chained_hits_sorted = chained_hits.sort_values(by='q_length', ascending=False).reset_index(drop=True)
+    q_starts = chained_hits_sorted['q.start'].to_numpy()
+    q_ends = chained_hits_sorted['q.end'].to_numpy()
+    s_starts = chained_hits_sorted['s.start'].to_numpy()
+    s_ends = chained_hits_sorted['s.end'].to_numpy()
+    chain_topology_type_query = chained_hits_sorted['chain_topology_query'].to_numpy() == 'linear'
+    chain_topology_type_subject = chained_hits_sorted['chain_topology_subject'].to_numpy() == 'linear'
+    chains_to_keep = np.full(chained_hits_sorted.shape[0], True)
+
+    def get_coords(start, end, is_linear, size):
+        '''
+        Helper function to determinte chain coordinates with circular support.
+        '''
+        if not start < end:
+            tmp_start = start.copy()
+            start = end
+            end = tmp_start
+        if is_linear:
+            return np.arange(start, end+1)
+        if size is not None:
+            return np.concatenate((np.arange(end, size+1), np.arange(1, start+1)))
+        return np.arange(start, end+1)
+
+    query_chains_coordinates_list = []
+    subject_chains_coordinates_list = []
+
+    for i in range(chained_hits_sorted.shape[0]):
+        query_chains_coordinates_list.append(get_coords(q_starts[i], q_ends[i], chain_topology_type_query[i], seq_len_query))
+        subject_chains_coordinates_list.append(get_coords(s_starts[i], s_ends[i], chain_topology_type_subject[i], seq_len_subject))
+
+    query_sets = [set(coords) for coords in query_chains_coordinates_list]
+    subject_sets = [set(coords) for coords in subject_chains_coordinates_list]
+
+    for i in range(len(query_sets)):
+        if not chains_to_keep[i]:
+            continue
+        for j in range(i + 1, len(query_sets)):
+            if not chains_to_keep[j]:
+                continue
+            # issubset is much faster than np.isin + np.all over the coordinate arrays
+            query_check = query_sets[j].issubset(query_sets[i])
+            subject_check = subject_sets[j].issubset(subject_sets[i])
+            if query_check and subject_check:
+                chains_to_keep[j] = False
+
+    chained_hits_filtered = chained_hits_sorted[chains_to_keep].drop_duplicates(subset=['q.start', 'q.end', 's.start', 's.end']).reset_index(drop=True)
+    return chained_hits_filtered
