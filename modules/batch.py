@@ -19,7 +19,7 @@ from modules.utils import run_command
 ## 1. Input parsing ##
 ######################
 
-MAX_BATCH_SEQUENCES = 50
+MAX_BATCH_SEQUENCES = 1000000
 
 def parse_sequence_list(tsv_path: str) -> List[Tuple[str, str]]:
     '''
@@ -719,7 +719,7 @@ def run_batch(
 
 def main():
     parser = argparse.ArgumentParser(
-        description=f"Runs the full SegMantX pipeline for multiple query and subject sequences (all-vs-all). WARNING: batch mode is still under development and not fully tested — use with caution."
+        description=f"Runs the full SegMantX pipeline for multiple query and subject sequences (all-vs-all). WARNING: batch mode is still under development and not fully tested — use with caution. Maximum number of sequences is limited to {MAX_BATCH_SEQUENCES}"
     )
 
     parser.add_argument("module", type=str, help="Name of the module being executed.")
